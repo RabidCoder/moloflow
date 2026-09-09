@@ -93,29 +93,23 @@ class ReportMonth(FullCleanSaveMixin, models.Model):
     def clean(self):
         super().clean()
 
-        # An open reporting period cannot have closing information.
-        # Closing dates are assigned only after the period is closed.
         if self.status == self.StatusOption.OPEN:
             if self.end_date or self.closed_at:
                 raise ValidationError(
-                    "An open reporting period cannot have an end date or closing timestamp."
+                    "Открытый отчётный период не может иметь дату окончания или дату и время закрытия."
                 )
 
-        # Closed and editing periods represent periods that were already closed.
-        # They must preserve the closing date and closing timestamp.
         else:
             if not self.end_date or not self.closed_at:
                 raise ValidationError(
-                    "Closed or editing reporting periods must have an end date and closing timestamp."
+                    "Закрытый или редактируемый отчётный период должен иметь дату окончания и дату и время закрытия."
                 )
 
-            # The end date must match the calendar date when the period was closed.
             if self.end_date != self.closed_at.date():
-                raise ValidationError("The end date must match the closing date.")
+                raise ValidationError("Дата окончания должна совпадать с датой закрытия.")
 
-            # The reporting period cannot end before it starts.
-            if self.end_date and self.end_date < self.start_date:
-                raise ValidationError("The end date cannot be earlier than the start date.")
+            if self.end_date < self.start_date:
+                raise ValidationError("Дата окончания не может быть раньше даты начала.")
 
     def close(self):
         """Close the reporting period, recording closing information only on first closure."""
@@ -183,10 +177,10 @@ class InvoiceVersion(models.Model):
         super().clean()
         # Ensure the file is provided
         if not self.file:
-            raise ValidationError({"file": "File must be set for the invoice version."})
+            raise ValidationError({"file": "Файл должен быть указан для версии накладной."})
         # Ensure version number is at least 1
         if self.version < 1:
-            raise ValidationError({"version": "Version number must be at least 1."})
+            raise ValidationError({"version": "Номер версии должен быть не меньше 1."})
 
     def save(self, *args, **kwargs):
         with transaction.atomic():
@@ -290,7 +284,7 @@ class Invoice(FullCleanSaveMixin, models.Model):
         # Prevent modifications if the report month is closed
         if self.report_month.status == self.report_month.StatusOption.CLOSED:
             raise ValidationError(
-                {"report_month": "Cannot modify invoice in a closed report month."}
+                {"report_month": "Нельзя изменять накладную в закрытом отчётном периоде."}
             )
 
     def __str__(self) -> str:
