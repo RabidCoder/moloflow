@@ -1,4 +1,5 @@
-from django import core
+from enum import unique
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator, MaxLengthValidator
 from django.db import models, transaction
@@ -300,41 +301,45 @@ class Unit(models.Model):
     """Model representing a measurement unit."""
 
     name = models.CharField(
-        "name",
+        "название",
         max_length=constants.MAX_NAME_LENGTH,
-        help_text="Name of the unit (e.g., 'kilogram').",
+        unique=True,
+        help_text="Полное каноническое название единицы измерения.",
     )
     symbol = models.CharField(
-        "symbol",
+        "обозначение",
         max_length=constants.MAX_SYMBOL_LENGTH,
-        help_text="Symbol of the unit (e.g., 'kg').",
+        unique=True,
+        help_text="Основное обозначение единицы измерения.",
+    )
+    unit_code = models.CharField(
+        "код единицы измерения",
+        max_length=constants.MAX_CODE_LENGTH,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text="Текущий код единицы измерения в исходной системе.",
     )
     aliases = models.JSONField(
-        "aliases",
+        "алиасы",
         default=list,
         blank=True,
-        help_text="List of alternative names for the unit, used to recognize it in invoices.",
+        help_text="Альтернативные написания единицы измерения, встречающиеся в накладных.",
     )
 
     class Meta:
-        verbose_name = "unit"
-        verbose_name_plural = "units"
+        verbose_name = "единица измерения"
+        verbose_name_plural = "единицы измерения"
         ordering = ["name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["name", "symbol"],
-                name="uniq_unit_name_symbol",
-            ),
-        ]
 
     def clean(self):
         super().clean()
-        # Validation logic
+
         if not self.symbol or not self.symbol.strip():
-            raise ValidationError({"symbol": "Unit symbol cannot be empty or just whitespace."})
-        # Validate aliases
+            raise ValidationError({"symbol": "Обозначение единицы измерения не может быть пустым."})
+
         if not all(isinstance(alias, str) and alias.strip() for alias in self.aliases):
-            raise ValidationError({"aliases": "All aliases must be non-empty strings."})
+            raise ValidationError({"aliases": "Все алиасы должны быть непустыми строками."})
 
     def __str__(self) -> str:
         return f"{self.name} ({self.symbol})"
