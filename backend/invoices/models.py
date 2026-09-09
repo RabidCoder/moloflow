@@ -459,34 +459,36 @@ class WriteOffFact(models.Model):
         "equipment.SparePart",
         on_delete=models.PROTECT,
         related_name="write_off_facts",
-        verbose_name="spare part",
-        help_text="The spare part that was written off.",
+        verbose_name="запчасть",
+        help_text="Запчасть, которая была списана.",
     )
     quantity = models.DecimalField(
-        "quantity",
+        "количество",
         max_digits=constants.MAX_DIGITS,
         decimal_places=constants.DECIMAL_PLACES,
-        help_text="Quantity of spare parts written off.",
+        help_text="Фактически списанное количество запчасти.",
     )
-    fact_date = models.DateField("fact date", help_text="Date when the write-off occurred.")
+    fact_date = models.DateField(
+        "дата списания", null=True, blank=True, help_text="Дата фактического списания."
+    )
     # snapshot fields
     equipment_name = models.CharField(
-        "equipment name",
+        "название оборудования",
         max_length=constants.MAX_NAME_LENGTH,
-        help_text="Name of the equipment at the time of write-off.",
+        help_text="Название оборудования на момент списания.",
     )
     equipment_inventory_number = models.CharField(
-        "inventory number",
+        "инвентарный номер",
         max_length=constants.MAX_NAME_LENGTH,
-        help_text="Inventory number of the equipment at the time of write-off.",
+        help_text="Инвентарный номер оборудования на момент списания.",
     )
     equipment_sequence_number = models.PositiveSmallIntegerField(
-        "sequence number", help_text="Sequence number of the equipment at the time of write-off."
+        "порядковый номер", help_text="Порядковый номер оборудования на момент списания."
     )
     equipment_company_name = models.CharField(
-        "company name",
+        "название компании",
         max_length=constants.MAX_NAME_LENGTH,
-        help_text="Company owning the equipment at the time of write-off.",
+        help_text="Название компании, которой принадлежало оборудование на момент списания.",
     )
     # metadata fields
     invoice_item = models.ForeignKey(
@@ -495,41 +497,48 @@ class WriteOffFact(models.Model):
         null=True,
         blank=True,
         related_name="write_off_facts",
-        verbose_name="invoice item",
-        help_text="Optional invoice item that was the source of this write-off.",
+        verbose_name="строка накладной",
+        help_text="Строка накладной, на основании которой создан этот факт списания.",
     )
     report_month = models.ForeignKey(
         ReportMonth,
         on_delete=models.PROTECT,
         related_name="write_off_facts",
-        verbose_name="report month",
-        help_text="The report month to which this fact belongs.",
+        verbose_name="отчётный период",
+        help_text="Отчётный период, к которому относится этот факт списания.",
     )
     created_at = models.DateTimeField(
-        "created at", auto_now_add=True, help_text="Timestamp when the write-off fact was created."
+        "дата создания",
+        auto_now_add=True,
+        help_text="Дата и время создания факта списания в системе.",
     )
     # Source
     source = models.CharField(
-        "source",
+        "источник",
         max_length=constants.MAX_SYMBOL_LENGTH,
         choices=constants.SOURCE_CHOICES,
-        help_text="Source of the write-off: invoice or manual entry.",
+        help_text="Источник факта списания: накладная или ручная запись.",
     )
     status = models.CharField(
-        "status",
+        "статус",
         max_length=constants.MAX_SYMBOL_LENGTH,
         choices=constants.STATUS_CHOICES,
         default="active",
-        help_text="Status of the write-off fact for corrections.",
+        help_text="Статус факта списания.",
     )
 
     class Meta:
-        verbose_name = "write-off fact"
-        verbose_name_plural = "write-off facts"
+        verbose_name = "факт списания"
+        verbose_name_plural = "факты списания"
         ordering = ["-fact_date"]
 
     def __str__(self) -> str:
-        return f"{self.spare_part.name} - {self.quantity} pcs on {self.fact_date} ({self.status})"
+        return (
+            f"{self.spare_part.name} — "
+            f"{self.quantity} "
+            f"{self.spare_part.unit.symbol if self.spare_part.unit else ''} "
+            f"от {self.fact_date or 'дата не указана'}"
+        )
 
     def cancel(self):
         """Cancel this write-off fact."""
@@ -537,19 +546,3 @@ class WriteOffFact(models.Model):
             return
         self.status = "canceled"
         self.save(update_fields=["status"])
-
-    def clone_as_manual(self, *, quantity, fact_date, equipment_snapshot):
-        """Clone this write-off fact as a manual entry with updated fields."""
-        return WriteOffFact.objects.create(
-            spare_part=self.spare_part,
-            quantity=quantity,
-            fact_date=fact_date,
-            equipment_name=equipment_snapshot.name,
-            equipment_inventory_number=equipment_snapshot.inventory_number,
-            equipment_sequence_number=equipment_snapshot.sequence_number,
-            equipment_company_name=equipment_snapshot.company_name,
-            invoice_item=None,
-            report_month=self.report_month,
-            source="manual",
-            status="active",
-        )

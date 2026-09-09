@@ -23,5 +23,5 @@ SOURCE_CHOICES = [
 ]
 STATUS_CHOICES = [
     ("active", "Active"),
-    ("cancelled", "Cancelled"),
+    ("canceled", "Сanceled"),
 ]
