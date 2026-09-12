@@ -1,5 +1,3 @@
-from enum import unique
-
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator, MaxLengthValidator
 from django.db import models, transaction
@@ -244,7 +242,7 @@ class Invoice(FullCleanSaveMixin, models.Model):
     )
     date = models.DateField("дата", help_text="Дата накладной, указанная в документе.")
     active_version = models.ForeignKey(
-        InvoiceVersion,
+        "InvoiceVersion",
         on_delete=models.PROTECT,
         null=True,
         blank=True,
@@ -260,7 +258,7 @@ class Invoice(FullCleanSaveMixin, models.Model):
         help_text="Компания, к которой относится накладная.",
     )
     report_month = models.ForeignKey(
-        ReportMonth,
+        "ReportMonth",
         on_delete=models.PROTECT,
         verbose_name="отчётный период",
         related_name="invoices",
@@ -371,7 +369,7 @@ class InvoiceItem(FullCleanSaveMixin, models.Model):
         help_text="Фактически отпущенное количество запчасти.",
     )
     unit = models.ForeignKey(
-        Unit,
+        "Unit",
         on_delete=models.PROTECT,
         null=True,
         blank=True,
@@ -401,7 +399,7 @@ class InvoiceItem(FullCleanSaveMixin, models.Model):
         help_text="Общая сумма по строке накладной.",
     )
     version = models.ForeignKey(
-        InvoiceVersion,
+        "InvoiceVersion",
         on_delete=models.PROTECT,
         verbose_name="версия накладной",
         related_name="items",
@@ -434,7 +432,7 @@ class InvoiceParsingError(models.Model):
         "created at", auto_now_add=True, help_text="Timestamp when the error was recorded."
     )
     version = models.ForeignKey(
-        InvoiceVersion,
+        "InvoiceVersion",
         on_delete=models.PROTECT,
         verbose_name="invoice version",
         related_name="parsing_errors",
@@ -453,6 +451,18 @@ class InvoiceParsingError(models.Model):
 
 class WriteOffFact(models.Model):
     """Model representing a write-off fact for a spare part."""
+
+    class SourceOption(models.TextChoices):
+        """Sources from which a write-off fact can originate."""
+
+        INVOICE = "invoice", "Накладная"
+        MANUAL = "manual", "Ручная запись"
+
+    class StatusOption(models.TextChoices):
+        """Statuses of a write-off fact."""
+
+        ACTIVE = "active", "Активен"
+        CANCELED = "canceled", "Отменен"
 
     # main fields
     spare_part = models.ForeignKey(
@@ -492,7 +502,7 @@ class WriteOffFact(models.Model):
     )
     # metadata fields
     invoice_item = models.ForeignKey(
-        InvoiceItem,
+        "InvoiceItem",
         on_delete=models.PROTECT,
         null=True,
         blank=True,
@@ -501,7 +511,7 @@ class WriteOffFact(models.Model):
         help_text="Строка накладной, на основании которой создан этот факт списания.",
     )
     report_month = models.ForeignKey(
-        ReportMonth,
+        "ReportMonth",
         on_delete=models.PROTECT,
         related_name="write_off_facts",
         verbose_name="отчётный период",
@@ -516,13 +526,13 @@ class WriteOffFact(models.Model):
     source = models.CharField(
         "источник",
         max_length=constants.MAX_SYMBOL_LENGTH,
-        choices=constants.SOURCE_CHOICES,
+        choices=SourceOption,
         help_text="Источник факта списания: накладная или ручная запись.",
     )
     status = models.CharField(
         "статус",
         max_length=constants.MAX_SYMBOL_LENGTH,
-        choices=constants.STATUS_CHOICES,
+        choices=StatusOption,
         default="active",
         help_text="Статус факта списания.",
     )
@@ -542,7 +552,70 @@ class WriteOffFact(models.Model):
 
     def cancel(self):
         """Cancel this write-off fact."""
-        if self.status == "canceled":
+        if self.status == self.StatusOption.CANCELED:
             return
-        self.status = "canceled"
+        self.status = self.StatusOption.CANCELED
         self.save(update_fields=["status"])
+
+    def restore(self):
+        """Restore this write-off fact."""
+        if self.status == self.StatusOption.ACTIVE:
+            return
+        self.status = self.StatusOption.ACTIVE
+        self.save(update_fields=["status"])
+
+
+class WriteOffFactHistory(models.Model):
+    """Stores a history of changes made to a write-off fact."""
+
+    class AttributeOption(models.TextChoices):
+        """Fields of a write-off fact whose changes are tracked."""
+
+        SPARE_PART = "spare_part", "Запчасть"
+        QUANTITY = "quantity", "Количество"
+        FACT_DATE = "fact_date", "Дата списания"
+        EQUIPMENT_NAME = "equipment_name", "Название оборудования"
+        EQUIPMENT_INVENTORY_NUMBER = "equipment_inventory_number", "Инвентарный номер оборудования"
+        EQUIPMENT_SEQUENCE_NUMBER = "equipment_sequence_number", "Порядковый номер оборудования"
+        EQUIPMENT_COMPANY_NAME = "equipment_company_name", "Название компании оборудования"
+        INVOICE_ITEM = "invoice_item", "Строка накладной"
+        STATUS = "status", "Статус"
+
+    fact = models.ForeignKey(
+        "WriteOffFact",
+        on_delete=models.PROTECT,
+        related_name="history",
+        verbose_name="факт списания",
+        help_text="Факт списания, изменение которого было зафиксировано.",
+    )
+    field = models.CharField(
+        "изменённое поле",
+        max_length=constants.MAX_NAME_LENGTH,
+        choices=AttributeOption,
+        help_text="Поле факта списания, значение которого было изменено.",
+    )
+    old_value = models.CharField(
+        "старое значение",
+        max_length=constants.MAX_VALUE_LENGTH,
+        help_text="Значение поля до изменения.",
+    )
+    new_value = models.CharField(
+        "новое значение",
+        max_length=constants.MAX_VALUE_LENGTH,
+        help_text="Значение поля после изменения.",
+    )
+    changed_by = models.ForeignKey(
+        "users.User",
+        on_delete=models.PROTECT,
+        related_name="write_off_fact_history",
+        verbose_name="изменил",
+        help_text="Пользователь, который изменил факт списания.",
+    )
+    changed_at = models.DateTimeField(
+        "дата и время изменения", auto_now_add=True, help_text="Дата и время фиксации изменения."
+    )
+
+    class Meta:
+        verbose_name = "история изменения факта списания"
+        verbose_name_plural = "история изменений фактов списания"
+        ordering = ["fact", "changed_at"]

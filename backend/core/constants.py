@@ -12,16 +12,9 @@ MAX_NAME_LENGTH = 50
 MAX_CODE_LENGTH = 30
 MAX_STATUS_LENGTH = 20
 MAX_SYMBOL_LENGTH = 20
+MAX_VALUE_LENGTH = 70
 MIN_INVOICE_NUMBER = 1
 MIN_MONTH = 1
 MIN_PRICE = 0
 MIN_QUANTITY = 0.01
 MIN_YEAR = 2000
-SOURCE_CHOICES = [
-    ("invoice", "Invoice"),
-    ("manual", "Manual"),
-]
-STATUS_CHOICES = [
-    ("active", "Active"),
-    ("canceled", "Сanceled"),
-]
