@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "core",
     "equipment",
     "invoices",
+    "users",
 ]
 
 MIDDLEWARE = [
